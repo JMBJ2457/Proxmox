@@ -1,0 +1,20 @@
+{
+  "TCP": {
+    "443": {
+      "HTTPS": true
+    }
+  },
+  "Web": {
+
+    "${TAILSCALE_HOSTNAME}:443": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://[::1]:2283"
+        }
+      }
+    }
+  },
+  "AllowFunnel": {
+    "${TAILSCALE_HOSTNAME}:443": false
+  }
+}

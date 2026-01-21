@@ -1,0 +1,90 @@
+services:
+  immich-ts:
+    image: tailscale/tailscale:latest
+    container_name: immich-ts
+    hostname: immich
+    environment:
+      # Reemplaza TS_AUTHKEY con tu clave de autenticación de Tailscale
+    - TS_AUTHKEY=tskey-auth-xxxxxxxxx
+    - TS_STATE_DIR=/var/lib/tailscale
+    - TS_SERVE_CONFIG=/config/immich.json
+    - TS_USERSPACE=true
+    volumes:
+    - /mnt/ssd1/appdata/immich/ts-config:/config
+    - /mnt/ssd1/appdata/immich/ts-state:/var/lib/tailscale
+    cap_add:
+    - NET_ADMIN
+    - SYS_ADMIN
+    security_opt:
+    - apparmor:unconfined
+    restart: unless-stopped
+
+  immich-server:
+    container_name: immich_server
+    image: ghcr.io/immich-app/immich-server:release
+    # extiende:
+    #   file: hwaccel.transcoding.yml
+    #   service: cpu # establecer en uno de [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] para transcodificación acelerada
+    volumes:
+      - /mnt/ssd1/data/photos/upload:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+    network_mode: service:immich-ts
+    # puertos:
+    #   - '2283:2283'
+    environment:
+      DB_HOSTNAME: immich-database
+      DB_PASSWORD: tailscale123
+      DB_USERNAME: zaphod
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: immich-redis
+    depends_on:
+      - immich-redis
+      - immich-database
+    restart: unless-stopped
+    healthcheck:
+      disable: false
+    security_opt:
+    - seccomp:unconfined
+    - apparmor:unconfined
+
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    # Para aceleración de hardware, añade -[armnn, cuda, rocm, openvino, rknn] a la etiqueta de imagen.
+    # Etiqueta de ejemplo: ${IMMICH_VERSION:-release}-cuda
+    image: ghcr.io/immich-app/immich-machine-learning:release
+    # extiende: # descomenta esta sección para aceleración de hardware - ver https://immich.app/docs/features/ml-hardware-acceleration
+    #   file: hwaccel.ml.yml
+    #   service: cpu # establecer en uno de [armnn, cuda, rocm, openvino, openvino-wsl, rknn] para inferencia acelerada
+    volumes:
+      - model-cache:/cache
+    restart: unless-stopped
+    healthcheck:
+      disable: false
+    security_opt:
+    - apparmor:unconfined
+
+  immich-redis:
+    container_name: immich_redis
+    image: docker.io/valkey/valkey:8-bookworm@sha256:ff21bc0f8194dc9c105b769aeabf9585fea6a8ed649c0781caeac5cb3c247884
+    healthcheck:
+      test: redis-cli ping || exit 1
+    restart: unless-stopped
+
+  immich-database:
+    container_name: immich_postgres
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.3.0-pgvectors0.2.0@sha256:fa4f6e0971f454cd95fec5a9aaed2ed93d8f46725cc6bc61e0698e97dba96da1
+    environment:
+      POSTGRES_PASSWORD: tailscale123
+      POSTGRES_USER: zaphod
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+      # Descomenta esta linea si vas a utilizar un disco duro
+      # DB_STORAGE_TYPE: 'HDD'
+    volumes:
+      - /mnt/ssd1/appdata/immich/database:/var/lib/postgresql/data
+    restart: unless-stopped
+    security_opt:
+    - apparmor:unconfined
+
+volumes:
+  model-cache:
